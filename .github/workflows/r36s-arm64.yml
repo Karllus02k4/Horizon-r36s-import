@@ -11,26 +11,22 @@ jobs:
   build:
     runs-on: ubuntu-24.04-arm
 
-    container:
-      image: debian:buster
-
     steps:
-      - name: Fix Debian repositories
-        run: |
-          printf 'deb http://archive.debian.org/debian buster main\n' > /etc/apt/sources.list
-          printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99archive
+      - name: Download source
+        uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get install -y \
+          sudo apt-get update
+          sudo apt-get install -y \
             build-essential \
             pkg-config \
             cmake \
             clang \
             curl \
-            ca-certificates \
             git \
+            python3 \
+            python3-pip \
             libasound2-dev \
             libudev-dev \
             libx11-dev \
@@ -44,17 +40,31 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          . "$HOME/.cargo/env"
-          rustc --version
-          cargo --version
+
+      - name: Install Zig and cargo-zigbuild
+        run: |
+          python3 -m pip install --break-system-packages ziglang
+          ZIG_PATH=$(python3 -c 'import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent / "zig")')
+          sudo ln -s "$ZIG_PATH" /usr/local/bin/zig
+          "$HOME/.cargo/bin/cargo" install cargo-zigbuild
+
+      - name: Add Rust target
+        run: |
+          rustup target add aarch64-unknown-linux-gnu
 
       - name: Compile Horizon
         run: |
-          . "$HOME/.cargo/env"
-          cargo build --release -p horizon-game --bin horizon-client
+          cargo zigbuild --release \
+            -p horizon-game \
+            --bin horizon-client \
+            --target aarch64-unknown-linux-gnu.2.28
+
+      - name: Check executable
+        run: |
+          file target/aarch64-unknown-linux-gnu/release/horizon-client
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
           name: horizon-linux-arm64-glibc228
-          path: target/release/horizon-client
+          path: target/aarch64-unknown-linux-gnu/release/horizon-client
