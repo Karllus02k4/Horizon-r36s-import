@@ -1,5 +1,5 @@
 
-name: Horizon R36S ARM64 Build
+name: Horizon R36S ARM64 - GLIBC 2.28
 
 on:
   workflow_dispatch:
@@ -9,21 +9,28 @@ on:
 
 jobs:
   build:
-    name: Compile Horizon for Linux ARM64
     runs-on: ubuntu-24.04-arm
 
+    container:
+      image: debian:buster
+
     steps:
-      - name: Download source
-        uses: actions/checkout@v4
+      - name: Fix Debian repositories
+        run: |
+          printf 'deb http://archive.debian.org/debian buster main\n' > /etc/apt/sources.list
+          printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99archive
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          apt-get update
+          apt-get install -y \
             build-essential \
             pkg-config \
             cmake \
             clang \
+            curl \
+            ca-certificates \
+            git \
             libasound2-dev \
             libudev-dev \
             libx11-dev \
@@ -34,13 +41,20 @@ jobs:
             libvulkan-dev
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          . "$HOME/.cargo/env"
+          rustc --version
+          cargo --version
 
       - name: Compile Horizon
-        run: cargo build --release -p horizon-game --bin horizon-client
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release -p horizon-game --bin horizon-client
 
-      - name: Save executable
+      - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: horizon-linux-arm64
+          name: horizon-linux-arm64-glibc228
           path: target/release/horizon-client
